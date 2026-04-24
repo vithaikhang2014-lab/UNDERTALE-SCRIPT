@@ -1,0 +1,133 @@
+--[[
+    SCRIPT: 6 Hearts Aura (3D, Smooth Physics)
+    Mô tả: Tạo 6 trái tim 3D xoay quanh người chơi, nhấp nhô mượt.
+    Màu sắc: Cam, Vàng, Xanh Lá, Xanh Lam, Xanh Nước Biển, Tím.
+    Riêng tim Đỏ lơ lửng trên đầu.
+--]]
+
+local player = game.Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+local humanoidRootPart = character:WaitForChild("HumanoidRootPart")
+
+-- Thông số quỹ đạo
+local center = humanoidRootPart
+local radius = 3.5          -- Bán kính quay
+local heightBase = 1.5      -- Độ cao trung bình của tim so với rễ
+local floatAmplitude = 0.6  -- Biên độ lên xuống
+local floatSpeed = 2.5       -- Tốc độ lên xuống (rad/s)
+local rotationSpeed = 0.8    -- Tốc độ quay vòng (rad/s)
+
+-- Màu sắc theo thứ tự: Cam, Vàng, Xanh Lá, Xanh Lam, Xanh Nước Biển, Tím
+local heartColors = {
+    Color3.fromRGB(255, 140, 0),   -- Cam
+    Color3.fromRGB(255, 255, 0),   -- Vàng
+    Color3.fromRGB(0, 255, 0),     -- Xanh Lá
+    Color3.fromRGB(0, 0, 255),     -- Xanh Lam
+    Color3.fromRGB(0, 255, 255),   -- Xanh Nước Biển
+    Color3.fromRGB(128, 0, 255)    -- Tím
+}
+
+-- Tạo một Part hình trái tim (MeshPart với hình khối đẹp)
+local function createHeartPart(color, isRed)
+    local part = Instance.new("MeshPart")
+    part.MeshId = "rbxassetid://128866405"  -- Heart mesh
+    part.Material = Enum.Material.Neon
+    part.Color = color
+    part.Size = Vector3.new(0.8, 0.8, 0.8)
+    if isRed then
+        part.Size = Vector3.new(1, 1, 1)  -- Tim đỏ to hơn một chút
+    end
+    part.Anchored = false
+    part.CanCollide = false
+    part.CastShadow = false
+    part.Parent = workspace
+    
+    -- Thêm hơi sáng
+    local att = Instance.new("Attachment", part)
+    local light = Instance.new("PointLight", att)
+    light.Color = color
+    light.Range = 4
+    light.Brightness = 1.2
+    
+    return part
+end
+
+-- Tạo danh sách các trái tim
+local hearts = {}
+for i = 1, 6 do
+    local isRed = (i == 1)  -- Tim đầu tiên (đỏ) lơ lửng riêng
+    local heart = createHeartPart(heartColors[i], isRed)
+    table.insert(hearts, {
+        part = heart,
+        angle = (i - 1) * math.pi * 2 / 5,  -- Chia đều 5 tim quay (tim đỏ không quay)
+        isRed = isRed,
+        color = heartColors[i]
+    })
+end
+
+-- Vòng lặp làm mượt (RenderStepped)
+local runService = game:GetService("RunService")
+local startTime = tick()
+
+runService.RenderStepped:Connect(function(deltaTime)
+    -- Cập nhật vị trí nhân vật phòng khi nhân vật đổi (respawn)
+    if not character or character.Parent == nil then
+        character = player.Character
+        if character then
+            humanoidRootPart = character:WaitForChild("HumanoidRootPart")
+            center = humanoidRootPart
+        else
+            return
+        end
+    end
+    
+    if not center or not center.Parent then return end
+    
+    local now = tick()
+    local t = now - startTime
+    
+    -- Cập nhật vị trí từng tim
+    for _, heartData in pairs(hearts) do
+        local heart = heartData.part
+        if heart and heart.Parent then
+            local rootPos = center.Position
+            
+            if heartData.isRed then
+                -- Tim đỏ lơ lửng trên đầu, lên xuống nhẹ
+                local yOffset = 2.8 + math.sin(t * floatSpeed) * 0.25
+                local cf = CFrame.new(rootPos + Vector3.new(0, yOffset, 0))
+                heart.CFrame = cf
+            else
+                -- Các tim khác: xoay quanh + lên xuống mượt
+                -- Tính góc xoay theo thời gian
+                local currentAngle = heartData.angle + t * rotationSpeed
+                local xOffset = math.cos(currentAngle) * radius
+                local zOffset = math.sin(currentAngle) * radius
+                
+                -- Lên xuống hình sin mượt (SMOOTH)
+                local yFloat = heightBase + math.sin(t * floatSpeed + heartData.angle) * floatAmplitude
+                
+                local newPos = rootPos + Vector3.new(xOffset, yFloat, zOffset)
+                -- Hướng mặt luôn hướng ra ngoài một chút (tuỳ thích, không bắt buộc)
+                local lookAt = (rootPos - newPos).unit
+                heart.CFrame = CFrame.lookAt(newPos, newPos + lookAt)
+            end
+        end
+    end
+end)
+
+-- Dọn dẹp khi nhân vật chết (tuỳ chọn, nhưng nên có)
+player.CharacterAdded:Connect(function(newChar)
+    character = newChar
+    humanoidRootPart = character:WaitForChild("HumanoidRootPart")
+    center = humanoidRootPart
+    startTime = tick()  -- reset thời gian để đồng bộ lại
+end)
+
+-- Gợi ý xoá tim nếu script bị huỷ (tuỳ chọn)
+script:Destroy()
+for _, heartData in pairs(hearts) do
+    if heartData.part then
+        heartData.part:Destroy()
+    end
+end
